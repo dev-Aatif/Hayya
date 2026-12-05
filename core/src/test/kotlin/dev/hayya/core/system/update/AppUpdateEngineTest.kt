@@ -257,6 +257,53 @@ class AppUpdateEngineTest {
         assertThat(AppUpdateEngine.sanitizeApkFileName("bad/path/update")).isEqualTo("update.apk")
     }
 
+    @Test
+    fun checkForUpdate_fallsBackToWebEndpoint_whenApiReturns403OrDnsError() = runTest {
+        val transport = object : UpdateHttpTransport {
+            override suspend fun getText(url: String): Result<String> {
+                return when (url) {
+                    LATEST_URL -> Result.failure(IllegalStateException("HTTP 403 while fetching resource"))
+                    WEB_LATEST_URL -> Result.success("""{"id":470401366,"tag_name":"v1.1.3"}""")
+                    else -> Result.failure(IllegalStateException("Unexpected URL: $url"))
+                }
+            }
+
+            override suspend fun downloadToFile(
+                url: String,
+                destinationFile: File,
+                onProgress: (Int) -> Unit
+            ): Result<Unit> = Result.success(Unit)
+        }
+        val engine = AppUpdateEngine(
+            context = context,
+            httpTransport = transport,
+            currentVersionProvider = { "1.1.2" }
+        )
+
+        val result = engine.checkForUpdate()
+        assertThat(result).isInstanceOf(UpdateCheckResult.UpdateAvailable::class.java)
+        val release = (result as UpdateCheckResult.UpdateAvailable).release
+        assertThat(release.versionName).isEqualTo("1.1.3")
+        assertThat(release.apkDownloadUrl)
+            .isEqualTo("https://github.com/dev-Aatif/Hayya/releases/download/v1.1.3/Hayya-v1.1.3.apk")
+        assertThat(release.sha256AssetUrl)
+            .isEqualTo("https://github.com/dev-Aatif/Hayya/releases/download/v1.1.3/Hayya-v1.1.3.apk.sha256")
+    }
+
+    @Test
+    fun checkForUpdate_returnsFriendlyMessage_whenBothEndpointsFailWithUnknownHost() = runTest {
+        val engine = AppUpdateEngine(
+            context = context,
+            httpTransport = FakeTransport(textError = java.net.UnknownHostException("api.github.com")),
+            currentVersionProvider = { "1.1.2" }
+        )
+
+        val result = engine.checkForUpdate()
+        assertThat(result).isInstanceOf(UpdateCheckResult.Failure::class.java)
+        val message = (result as UpdateCheckResult.Failure).message
+        assertThat(message).contains("Check your internet connection")
+    }
+
     private class FakeTransport(
         private val textResponses: Map<String, String> = emptyMap(),
         private val textError: Throwable? = null,
@@ -284,5 +331,6 @@ class AppUpdateEngineTest {
 
     private companion object {
         const val LATEST_URL = "https://api.github.com/repos/dev-Aatif/Hayya/releases/latest"
+        const val WEB_LATEST_URL = "https://github.com/dev-Aatif/Hayya/releases/latest"
     }
 }

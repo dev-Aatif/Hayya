@@ -2,6 +2,13 @@
 
 All notable changes to **Hayya** will be documented in this file.
 
+## [1.1.4] — 2026-12-05
+
+In-app updater reliability release on top of `1.1.3`:
+
+### Fixed
+- **In-App Updater `HTTP 403` & DNS Fallback (`AppUpdateEngine`, `GitHubReleaseParser`)**: Added automatic fallback to `https://github.com/dev-Aatif/Hayya/releases/latest` (`Accept: application/json`) whenever `api.github.com` returns `HTTP 403`/`429` (unauthenticated IP rate limit) or fails DNS resolution, while preserving strict SHA-256 verification and HTTPS host allowlisting, plus user-friendly offline/rate-limit/timeout error messages.
+
 ## [1.1.3] — 2026-12-05
 
 Reliability, alarm control, and calculation accuracy release on top of `1.1.2`:

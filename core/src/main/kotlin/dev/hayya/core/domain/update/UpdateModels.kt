@@ -191,6 +191,37 @@ object GitHubReleaseParser {
         )
     }
 
+    /**
+     * Parses the lightweight JSON returned by `https://github.com/<owner>/<repo>/releases/latest`
+     * with `Accept: application/json`, which is not subject to the `api.github.com` 60/hr rate limit.
+     */
+    fun parseWebLatestRelease(
+        jsonPayload: String,
+        repoOwner: String,
+        repoName: String
+    ): AppReleaseInfo? {
+        val root = runCatching { SimpleJsonParser.parseObject(jsonPayload) }.getOrNull() ?: return null
+        val tagName = (root["tag_name"] as? String)?.trim().orEmpty()
+        if (tagName.isEmpty()) return null
+
+        val parsedVersion = UpdateVersionComparator.parse(tagName) ?: return null
+        val apkAssetName = "Hayya-$tagName.apk"
+        val baseDownloadUrl = "https://github.com/$repoOwner/$repoName/releases/download/$tagName"
+
+        return AppReleaseInfo(
+            tagName = tagName,
+            versionName = parsedVersion.raw,
+            title = "Hayya $tagName",
+            releaseNotes = "",
+            htmlUrl = "https://github.com/$repoOwner/$repoName/releases/tag/$tagName",
+            apkDownloadUrl = "$baseDownloadUrl/$apkAssetName",
+            apkAssetName = apkAssetName,
+            apkSizeBytes = 0L,
+            sha256AssetUrl = "$baseDownloadUrl/$apkAssetName.sha256",
+            publishedAt = ""
+        )
+    }
+
     fun parseSha256Hex(rawContent: String): String? {
         val token = rawContent.trim().split(Regex("\\s+")).firstOrNull()?.lowercase() ?: return null
         return if (token.length == 64 && token.all { it in '0'..'9' || it in 'a'..'f' }) {

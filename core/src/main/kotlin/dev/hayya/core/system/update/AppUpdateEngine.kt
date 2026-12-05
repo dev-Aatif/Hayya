@@ -28,8 +28,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URL
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -223,21 +225,53 @@ class AppUpdateEngine(
     suspend fun checkForUpdate(currentVersion: String? = null): UpdateCheckResult {
         val resolvedCurrentVersion = currentVersion ?: currentVersionProvider()
         val apiUrl = "https://api.github.com/repos/$repoOwner/$repoName/releases/latest"
-        if (!isAllowedUpdateUrl(apiUrl)) {
+        val webUrl = "https://github.com/$repoOwner/$repoName/releases/latest"
+        if (!isAllowedUpdateUrl(apiUrl) || !isAllowedUpdateUrl(webUrl)) {
             return UpdateCheckResult.Failure("Refusing untrusted release endpoint")
         }
-        val jsonResult = httpTransport.getText(apiUrl)
-        val payload = jsonResult.getOrElse { error ->
-            return UpdateCheckResult.Failure(error.message ?: "Unable to reach GitHub Releases")
+
+        val apiResult = httpTransport.getText(apiUrl)
+        val apiRelease = apiResult.getOrNull()?.let { GitHubReleaseParser.parseLatestRelease(it) }
+        if (apiRelease != null) {
+            return if (UpdateVersionComparator.isNewerVersion(apiRelease.versionName, resolvedCurrentVersion)) {
+                UpdateCheckResult.UpdateAvailable(apiRelease)
+            } else {
+                UpdateCheckResult.UpToDate(resolvedCurrentVersion)
+            }
         }
 
-        val release = GitHubReleaseParser.parseLatestRelease(payload)
-            ?: return UpdateCheckResult.Failure("No published release metadata found")
+        // Fall back to github.com/releases/latest (Accept: application/json) when api.github.com
+        // returns HTTP 403 (60/hr IP rate limit) or fails DNS resolution.
+        val webResult = httpTransport.getText(webUrl)
+        val webRelease = webResult.getOrNull()?.let {
+            GitHubReleaseParser.parseWebLatestRelease(it, repoOwner, repoName)
+        }
+        if (webRelease != null) {
+            return if (UpdateVersionComparator.isNewerVersion(webRelease.versionName, resolvedCurrentVersion)) {
+                UpdateCheckResult.UpdateAvailable(webRelease)
+            } else {
+                UpdateCheckResult.UpToDate(resolvedCurrentVersion)
+            }
+        }
 
-        return if (UpdateVersionComparator.isNewerVersion(release.versionName, resolvedCurrentVersion)) {
-            UpdateCheckResult.UpdateAvailable(release)
-        } else {
-            UpdateCheckResult.UpToDate(resolvedCurrentVersion)
+        val primaryError = webResult.exceptionOrNull() ?: apiResult.exceptionOrNull()
+        if (primaryError != null) {
+            return UpdateCheckResult.Failure(formatUpdateError(primaryError))
+        }
+        return UpdateCheckResult.Failure("No published release metadata found")
+    }
+
+    private fun formatUpdateError(error: Throwable): String {
+        val msg = error.message.orEmpty()
+        return when {
+            error is UnknownHostException || msg.contains("Unable to resolve host", ignoreCase = true) ->
+                "Unable to reach GitHub. Check your internet connection or DNS and try again."
+            error is SocketTimeoutException || msg.contains("timed out", ignoreCase = true) ->
+                "Connection to GitHub timed out. Please try again."
+            msg.contains("HTTP 403") || msg.contains("HTTP 429") ->
+                "GitHub temporarily rate-limited update checks. Please try again in a few minutes."
+            msg.isNotBlank() -> msg
+            else -> "Unable to reach GitHub Releases"
         }
     }
 
