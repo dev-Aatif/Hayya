@@ -156,6 +156,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .setSilent(true)
                     .setAutoCancel(true)
+                    .apply { addAlarmPlaybackActions(context, this) }
                     .build()
 
                 notifySafely(context, PrayerAlarmScheduler.NOTIFICATION_ID_SUHOOR, notification)
@@ -644,6 +645,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             .setContentIntent(fullScreenPendingIntent)
             .setSilent(true)
             .setAutoCancel(true)
+            .apply { addAlarmPlaybackActions(context, this) }
             .build()
 
         notifySafely(context, notificationId, notification)
@@ -686,6 +688,27 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         } catch (e: Exception) {
             Log.e(TAG, "Error activating auto-mute during main call", e)
         }
+    }
+
+    private fun addAlarmPlaybackActions(
+        context: Context,
+        builder: NotificationCompat.Builder
+    ) {
+        val stopPendingIntent = PendingIntent.getService(
+            context,
+            PrayerAudioService.FOREGROUND_NOTIFICATION_ID + 10,
+            PrayerAudioService.createStopIntent(context),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val mutePendingIntent = PendingIntent.getService(
+            context,
+            PrayerAudioService.FOREGROUND_NOTIFICATION_ID + 11,
+            PrayerAudioService.createMuteIntent(context),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        builder
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPendingIntent)
+            .addAction(android.R.drawable.ic_lock_silent_mode, "Mute", mutePendingIntent)
     }
 
     private fun notifySafely(context: Context, notificationId: Int, notification: Notification) {

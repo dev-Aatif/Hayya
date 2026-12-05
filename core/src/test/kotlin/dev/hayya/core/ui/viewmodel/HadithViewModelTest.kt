@@ -213,4 +213,35 @@ class HadithViewModelTest {
             vm.viewModelScope.cancel()
         }
     }
+
+    @Test
+    fun setSearchQuery_cancelsStaleInFlightRefresh_soSlowQueryCannotOverwriteNewerResults() = runTest(testDispatcher) {
+        val slowEntry = HadithStarterPack.entries.first()
+        val fastEntry = HadithStarterPack.entries.last()
+        coEvery { database.queryHadiths(any(), any(), eq("slow"), any(), any()) } coAnswers {
+            kotlinx.coroutines.delay(200)
+            listOf(slowEntry)
+        }
+        coEvery { database.queryHadiths(any(), any(), eq("fast"), any(), any()) } coAnswers {
+            kotlinx.coroutines.delay(10)
+            listOf(fastEntry)
+        }
+
+        val repository = HadithRepository(database, prefsRepo, syncClient, bookSyncClient)
+        val vm = HadithViewModel(repository = repository)
+        try {
+            testDispatcher.scheduler.runCurrent()
+
+            vm.setSearchQuery("slow")
+            testDispatcher.scheduler.runCurrent()
+
+            vm.setSearchQuery("fast")
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertThat(vm.uiState.value.searchQuery).isEqualTo("fast")
+            assertThat(vm.uiState.value.entries).containsExactly(fastEntry)
+        } finally {
+            vm.viewModelScope.cancel()
+        }
+    }
 }

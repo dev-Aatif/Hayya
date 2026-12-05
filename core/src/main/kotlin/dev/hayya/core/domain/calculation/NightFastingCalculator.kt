@@ -155,10 +155,11 @@ object NightFastingCalculator {
         islamicDate: IslamicDateInfo,
         dailyTimes: DailyPrayerTimes,
         nowEpochMillis: Long,
-        timeZone: TimeZone = TimeZone.currentSystemDefault()
+        timeZone: TimeZone = TimeZone.currentSystemDefault(),
+        hijriOffsetDays: Int = 0
     ): VoluntaryFastingInfo {
         val tomorrowDate = localDate.plus(1, DateTimeUnit.DAY)
-        val tomorrowIslamic = IslamicCalendarHelper.resolveIslamicDate(tomorrowDate)
+        val tomorrowIslamic = IslamicCalendarHelper.resolveIslamicDate(tomorrowDate, hijriOffsetDays)
 
         val todayType = determineFastingType(localDate, islamicDate)
         val tomorrowType = determineFastingType(tomorrowDate, tomorrowIslamic)

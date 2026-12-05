@@ -39,6 +39,24 @@ class PrayerAudioServiceTest {
     }
 
     @Test
+    fun resolveCallSuppressionTimeoutSeconds_fallsBackToDefaultWhenNonPositive() {
+        assertThat(PrayerAudioService.resolveCallSuppressionTimeoutSeconds(0))
+            .isEqualTo(PrayerAudioService.DEFAULT_TIMEOUT_SECONDS)
+        assertThat(PrayerAudioService.resolveCallSuppressionTimeoutSeconds(-1))
+            .isEqualTo(PrayerAudioService.DEFAULT_TIMEOUT_SECONDS)
+        assertThat(PrayerAudioService.resolveCallSuppressionTimeoutSeconds(120)).isEqualTo(120)
+    }
+
+    @Test
+    fun resolveEffectiveTimeoutSeconds_capsFullAudioAtMaxSafetyDuration() {
+        assertThat(PrayerAudioService.resolveEffectiveTimeoutSeconds(0))
+            .isEqualTo(PrayerAudioService.MAX_FULL_AUDIO_SECONDS)
+        assertThat(PrayerAudioService.resolveEffectiveTimeoutSeconds(-5))
+            .isEqualTo(PrayerAudioService.MAX_FULL_AUDIO_SECONDS)
+        assertThat(PrayerAudioService.resolveEffectiveTimeoutSeconds(60)).isEqualTo(60)
+    }
+
+    @Test
     fun volumeEscalationStepCalculation_smoothlyIncreasesVolumeFromTenPercentToMax() {
         val escalationSeconds = 20
         val initialVolume = 0.10f

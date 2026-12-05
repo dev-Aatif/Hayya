@@ -45,7 +45,7 @@ class FastTrackerRepository(
     /**
      * Observes the fast status record for a specific Gregorian [date].
      */
-    fun observeDailyFast(date: LocalDate): Flow<DailyFastRecord> {
+    fun observeDailyFast(date: LocalDate, hijriOffsetDays: Int = 0): Flow<DailyFastRecord> {
         val key = PreferenceKeys.fastStatusKey(date)
         val noteKey = PreferenceKeys.fastNoteKey(date)
 
@@ -60,7 +60,7 @@ class FastTrackerRepository(
                 } ?: FastStatus.NOT_RECORDED
 
                 val note = preferences[noteKey] ?: ""
-                val islamicDate = IslamicCalendarHelper.resolveIslamicDate(date)
+                val islamicDate = IslamicCalendarHelper.resolveIslamicDate(date, hijriOffsetDays)
 
                 DailyFastRecord(
                     date = date,
@@ -74,8 +74,8 @@ class FastTrackerRepository(
     /**
      * Observes 30-day Ramadan month progress for the specified [hijriYear].
      */
-    fun observeRamadanProgress(hijriYear: Int): Flow<RamadanMonthProgress> {
-        val startDate = IslamicCalendarHelper.getRamadanStartDate(hijriYear)
+    fun observeRamadanProgress(hijriYear: Int, hijriOffsetDays: Int = 0): Flow<RamadanMonthProgress> {
+        val startDate = IslamicCalendarHelper.getRamadanStartDate(hijriYear, hijriOffsetDays)
         val dates = (0 until 30).map { startDate.plus(it, DateTimeUnit.DAY) }
         val dateKeys = dates.associateWith { PreferenceKeys.fastStatusKey(it) }
 

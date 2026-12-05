@@ -2,6 +2,18 @@
 
 All notable changes to **Hayya** will be documented in this file.
 
+## [1.1.3] — 2026-12-05
+
+Reliability, alarm control, and calculation accuracy release on top of `1.1.2`:
+
+### Fixed
+- **Unstoppable Alarm & Missing Controls (`PrayerAlarmReceiver`, `PrayerAudioService`, `MainActivity`)**: Added `Stop` and `Mute` notification actions directly to `CHANNEL_MAIN_CALL` and `CHANNEL_SUHOOR_REMINDER` heads-up notifications; raised `PrayerAudioService` foreground notification priority to `PRIORITY_HIGH` (silent) and cancelled the main call notification on stop; added a 5-minute safety ceiling (`MAX_FULL_AUDIO_SECONDS = 300`) when `FULL_AUDIO` is selected so looping OEM alarm ringtones cannot play indefinitely; and added a persistent in-app **Alarm Playing — Mute / Stop** banner in `MainActivity`.
+- **Foreground Service & WakeLock Leaks (`PrayerAudioService`)**: Prevented an indefinite foreground service + 5-minute `PARTIAL_WAKE_LOCK` hold when an alarm fires during an active voice/VoIP call with `FULL_AUDIO` configured, and stopped the service immediately if `ACTION_MUTE` arrives after playback has ended.
+- **Auto-Mute Concurrency Race (`AutoMuteManager`)**: Serialized `activateAutoMute()` and `restoreRingerMode()` with a shared `Mutex` so overlapping triggers cannot overwrite the saved normal ringer mode and stream volumes.
+- **Hadith Feed Query Race (`HadithViewModel`)**: Cancelled in-flight `refreshFeed()` coroutines on filter, book, or search query changes so slower queries cannot overwrite newer results out of order.
+- **Hijri Moonsighting Offset in Fasting & Ramadan Tracker (`NightFastingCalculator`, `FastTrackerRepository`, `PrayerViewModel`)**: Forwarded `hijriDayOffsetDays` to tomorrow's voluntary fasting resolution and Ramadan progress/daily fast observers.
+- **High-Latitude Asr, Qibla Antipode & 4-Segment Version Comparator (`SolarAstronomicalCalculator`, `QiblaCalculator`, `UpdateModels`)**: Guarded polar-winter Asr altitude when `|latitude - declination| >= 90°` and clamped Asr within `[Dhuhr, Maghrib]`; clamped Haversine `a` to `[0.0, 1.0]` to prevent `NaN` at the Kaaba's antipode; and preserved the 4th numeric segment in `AppVersion` comparisons.
+
 ## [1.1.2] — 2026-11-28
 
 Bugfix and Hadith readability release on top of `1.1.1`:

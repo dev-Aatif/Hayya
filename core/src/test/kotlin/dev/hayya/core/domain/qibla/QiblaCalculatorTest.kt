@@ -86,6 +86,14 @@ class QiblaCalculatorTest {
             QiblaCalculator.KAABA_LONGITUDE
         )
         assertThat(distanceZero).isWithin(0.1).of(0.0)
+
+        // At antipode of Kaaba (should be finite ~20,000 km, never NaN)
+        val antipodeDistance = QiblaCalculator.calculateDistanceKm(
+            -QiblaCalculator.KAABA_LATITUDE,
+            QiblaCalculator.KAABA_LONGITUDE - 180.0
+        )
+        assertThat(antipodeDistance.isFinite()).isTrue()
+        assertThat(antipodeDistance).isWithin(50.0).of(20015.0)
     }
 
     @Test

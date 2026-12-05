@@ -21,6 +21,8 @@ import dev.hayya.core.system.receivers.PrayerAlarmReceiver
 import dev.hayya.core.ui.MainActivity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -42,6 +44,8 @@ object AutoMuteManager {
     const val CHANNEL_ID = "channel_salah_auto_mute"
     const val NOTIFICATION_ID = 88002
     const val RESTORE_FAILED_NOTIFICATION_ID = 88003
+
+    private val ringerMutex = Mutex()
 
     /**
      * Checks if the application has been granted Do Not Disturb (Notification Policy) access.
@@ -75,9 +79,9 @@ object AutoMuteManager {
         targetMode: AutoMuteTargetMode,
         repository: UserPreferencesRepository,
         isFridayJumuah: Boolean = false
-    ): Boolean {
-        if (durationMinutes <= 0) return false
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+    ): Boolean = ringerMutex.withLock {
+        if (durationMinutes <= 0) return@withLock false
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@withLock false
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
 
         val endEpochMillis = System.currentTimeMillis() + (durationMinutes * 60_000L)
@@ -133,7 +137,7 @@ object AutoMuteManager {
 
         // Post status notification
         postAutoMuteNotification(context, notificationManager, endEpochMillis, isFridayJumuah)
-        return true
+        true
     }
 
     /**
@@ -142,14 +146,14 @@ object AutoMuteManager {
     suspend fun restoreRingerMode(
         context: Context,
         repository: UserPreferencesRepository
-    ): Boolean {
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+    ): Boolean = ringerMutex.withLock {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@withLock false
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
 
         val savedState = repository.savedRingerStateFlow.first()
         if (!savedState.isAutoMuted) {
             Log.d(TAG, "No active auto-mute state to restore")
-            return false
+            return@withLock false
         }
 
         val restoredSuccessfully = try {
@@ -171,7 +175,7 @@ object AutoMuteManager {
         if (!restoredSuccessfully) {
             // Preserve savedState in DataStore so user can recover once DND permission is restored
             postRestoreFailedNotification(context, notificationManager)
-            return false
+            return@withLock false
         }
 
         // Dismiss status notifications
@@ -180,7 +184,7 @@ object AutoMuteManager {
 
         // Clear stored auto-mute state only after ringer restoration succeeds
         repository.clearAutoMuteState()
-        return true
+        true
     }
 
     private fun postRestoreFailedNotification(

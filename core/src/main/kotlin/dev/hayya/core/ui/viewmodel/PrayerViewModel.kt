@@ -241,11 +241,13 @@ class PrayerViewModel(
         // Observe Ramadan & Fasting tracker state
         fastTrackerRepository?.let { repo ->
             viewModelScope.launch {
-                currentDateState
-                    .filterNotNull()
+                combine(
+                    currentDateState.filterNotNull(),
+                    preferencesRepository.userPreferencesFlow.map { it.hijriDayOffsetDays }.distinctUntilChanged()
+                ) { date, offset -> date to offset }
                     .distinctUntilChanged()
-                    .flatMapLatest { date ->
-                        repo.observeDailyFast(date)
+                    .flatMapLatest { (date, offset) ->
+                        repo.observeDailyFast(date, offset)
                     }
                     .collectLatest { fastRecord ->
                         updateCoreState { it.copy(todayFastRecord = fastRecord) }
@@ -257,11 +259,11 @@ class PrayerViewModel(
                     currentDateState.filterNotNull(),
                     preferencesRepository.userPreferencesFlow.map { it.hijriDayOffsetDays }.distinctUntilChanged()
                 ) { date, offset ->
-                    IslamicCalendarHelper.resolveIslamicDate(date, offset).hijriYear
+                    IslamicCalendarHelper.resolveIslamicDate(date, offset).hijriYear to offset
                 }
                     .distinctUntilChanged()
-                    .flatMapLatest { year ->
-                        repo.observeRamadanProgress(year)
+                    .flatMapLatest { (year, offset) ->
+                        repo.observeRamadanProgress(year, offset)
                     }
                     .collectLatest { progress ->
                         updateCoreState { it.copy(ramadanProgress = progress) }
@@ -1214,7 +1216,14 @@ class PrayerViewModel(
             timeZone = timeZone,
             yesterdayMaghribMillis = yesterdayTimes.maghrib
         )
-        val voluntaryFasting = NightFastingCalculator.resolveVoluntaryFasting(localDate, islamicDate, dailyTimes, nowMillis, timeZone)
+        val voluntaryFasting = NightFastingCalculator.resolveVoluntaryFasting(
+            localDate = localDate,
+            islamicDate = islamicDate,
+            dailyTimes = dailyTimes,
+            nowEpochMillis = nowMillis,
+            timeZone = timeZone,
+            hijriOffsetDays = hijriOffset
+        )
         val tahajjudCountdownStr = NightFastingCalculator.formatDuration(tahajjudSchedule.remainingMillis)
 
         _countdownState.value = PrayerCountdownUiState(

@@ -63,8 +63,9 @@ object QiblaCalculator {
         val deltaPhi = Math.toRadians(KAABA_LATITUDE - latitude)
         val deltaLambda = Math.toRadians(KAABA_LONGITUDE - longitude)
 
-        val a = sin(deltaPhi / 2.0).pow(2) +
-            cos(phi1) * cos(phi2) * sin(deltaLambda / 2.0).pow(2)
+        val a = (sin(deltaPhi / 2.0).pow(2) +
+            cos(phi1) * cos(phi2) * sin(deltaLambda / 2.0).pow(2))
+            .coerceIn(0.0, 1.0)
         val c = 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
 
         return EARTH_RADIUS_KM * c

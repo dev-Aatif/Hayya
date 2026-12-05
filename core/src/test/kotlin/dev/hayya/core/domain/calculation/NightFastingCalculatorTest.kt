@@ -5,8 +5,13 @@ import com.google.common.truth.Truth.assertThat
 import dev.hayya.core.domain.ramadan.IslamicCalendarHelper
 import dev.hayya.core.domain.ramadan.IslamicDateInfo
 import dev.hayya.core.domain.ramadan.IslamicEvent
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import org.junit.Test
 
 class NightFastingCalculatorTest {
@@ -273,5 +278,42 @@ class NightFastingCalculatorTest {
         assertThat(fastingInfo.isDaytimeFasting).isTrue()
         assertThat(fastingInfo.fastingTargetMillis).isEqualTo(maghrib)
         assertThat(fastingInfo.remainingFastingMillis).isEqualTo(maghrib - daytimeNow)
+    }
+
+    @Test
+    fun resolveVoluntaryFasting_appliesHijriOffsetDaysToTomorrowDate() {
+        // Find a date where hijriOffsetDays = +1 makes tomorrow 9 Dhul Hijjah (Day of Arafah)
+        val arafahUnshifted = (0..400).firstNotNullOf { offset ->
+            val candidate = LocalDate(2026, 1, 1).plus(offset, DateTimeUnit.DAY)
+            val info = IslamicCalendarHelper.resolveIslamicDate(candidate, hijriOffsetDays = 0)
+            if (info.hijriMonth == 12 && info.hijriDay == 9) candidate else null
+        }
+        val today = arafahUnshifted.minus(2, DateTimeUnit.DAY)
+        val todayIslamic = IslamicCalendarHelper.resolveIslamicDate(today, hijriOffsetDays = 1)
+        val base = today.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
+        val dailyTimes = DailyPrayerTimes(
+            date = today,
+            coordinates = makkahCoords,
+            fajr = base + 5 * 3_600_000L,
+            sunrise = base + 6 * 3_600_000L,
+            dhuhr = base + 12 * 3_600_000L,
+            asr = base + 15 * 3_600_000L,
+            maghrib = base + 18 * 3_600_000L,
+            isha = base + 19 * 3_600_000L,
+            nextDayFajr = base + 29 * 3_600_000L,
+            islamicMidnight = base + 23 * 3_600_000L,
+            lastThirdOfTheNight = base + 25 * 3_600_000L
+        )
+
+        val fastingInfo = NightFastingCalculator.resolveVoluntaryFasting(
+            localDate = today,
+            islamicDate = todayIslamic,
+            dailyTimes = dailyTimes,
+            nowEpochMillis = base + 10 * 3_600_000L,
+            timeZone = TimeZone.UTC,
+            hijriOffsetDays = 1
+        )
+
+        assertThat(fastingInfo.tomorrowFastingType).isEqualTo(FastingType.DAY_OF_ARAFAH)
     }
 }

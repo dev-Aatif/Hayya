@@ -20,6 +20,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import dev.hayya.core.R
 import dev.hayya.core.system.ui.PrayerWakeActivity
@@ -29,6 +30,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -83,6 +87,8 @@ class PrayerAudioService : Service() {
                 val alarmNotificationId = intent?.getIntExtra(EXTRA_NOTIFICATION_ID, DEFAULT_NOTIFICATION_ID)
                     ?: DEFAULT_NOTIFICATION_ID
                 activeAlarmNotificationId = alarmNotificationId
+                _activePrayerNameFlow.value = prayerName
+                _isPlayingFlow.value = true
 
                 startForegroundServiceWithNotification(
                     alarmNotificationId = alarmNotificationId,
@@ -94,7 +100,11 @@ class PrayerAudioService : Service() {
                 startPlayback(soundUriString, timeoutSeconds, escalationSeconds)
             }
             ACTION_MUTE -> {
-                mutePlayback()
+                if (mediaPlayer == null && fadeOutJob == null) {
+                    stopSelf()
+                } else {
+                    mutePlayback()
+                }
             }
             ACTION_STOP -> {
                 stopPlaybackAndSelf()
@@ -148,10 +158,8 @@ class PrayerAudioService : Service() {
 
             if (inActiveCall) {
                 Log.i(TAG, "Suppressing loud Adhan playback during active call (mode=${audioManager?.mode})")
-                // Keep service/wake UI alive until auto-silence timeout or user dismiss without blasting into active call
-                if (timeoutSeconds > 0) {
-                    scheduleFadeOut(timeoutSeconds)
-                }
+                // Keep service/wake UI alive until timeout or user dismiss without blasting into active call
+                scheduleFadeOut(resolveCallSuppressionTimeoutSeconds(timeoutSeconds))
                 return
             }
 
@@ -221,12 +229,13 @@ class PrayerAudioService : Service() {
     private fun scheduleFadeOut(timeoutSeconds: Int) {
         fadeOutJob?.cancel()
 
-        // If timeout is <= 0 or null, playback runs until full audio completes
-        if (timeoutSeconds <= 0) return
+        // Enforce a hard safety ceiling even for FULL_AUDIO (timeoutSeconds <= 0) because
+        // many OEM system alarm ringtones embed ANDROID_LOOP=true metadata and never complete.
+        val effectiveTimeoutSeconds = resolveEffectiveTimeoutSeconds(timeoutSeconds)
 
         fadeOutJob = serviceScope.launch {
             // Play at full volume until 2 seconds before the timeout
-            val fullVolumeDurationMs = ((timeoutSeconds.coerceAtLeast(3) - 2) * 1000L)
+            val fullVolumeDurationMs = ((effectiveTimeoutSeconds.coerceAtLeast(3) - 2) * 1000L)
             delay(fullVolumeDurationMs)
 
             escalationJob?.cancel()
@@ -290,9 +299,15 @@ class PrayerAudioService : Service() {
 
     private fun stopPlaybackAndSelf() {
         stopPlaybackOnly()
+        _isPlayingFlow.value = false
+        _activePrayerNameFlow.value = null
 
         if (wakeLock?.isHeld == true) {
             wakeLock?.release()
+        }
+
+        if (activeAlarmNotificationId != DEFAULT_NOTIFICATION_ID) {
+            runCatching { NotificationManagerCompat.from(this).cancel(activeAlarmNotificationId) }
         }
 
         val finishedBroadcast = Intent(ACTION_PLAYBACK_FINISHED).apply {
@@ -392,9 +407,10 @@ class PrayerAudioService : Service() {
             .setSmallIcon(R.drawable.ic_stat_hayya)
             .setContentTitle(title)
             .setContentText(text)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setSilent(true)
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(fullScreenPendingIntent)
@@ -419,6 +435,8 @@ class PrayerAudioService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        _isPlayingFlow.value = false
+        _activePrayerNameFlow.value = null
         stopPlaybackOnly()
         if (wakeLock?.isHeld == true) {
             wakeLock?.release()
@@ -445,13 +463,40 @@ class PrayerAudioService : Service() {
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
 
         const val DEFAULT_TIMEOUT_SECONDS = 60
+        const val MAX_FULL_AUDIO_SECONDS = 300
         const val DEFAULT_ESCALATION_SECONDS = 0
         const val DEFAULT_NOTIFICATION_ID = 99999
         const val FOREGROUND_NOTIFICATION_ID = 99998
 
+        private val _isPlayingFlow = MutableStateFlow(false)
+        val isPlayingFlow: StateFlow<Boolean> = _isPlayingFlow.asStateFlow()
+
+        private val _activePrayerNameFlow = MutableStateFlow<String?>(null)
+        val activePrayerNameFlow: StateFlow<String?> = _activePrayerNameFlow.asStateFlow()
+
+        fun createStopIntent(context: Context): Intent {
+            return Intent(context, PrayerAudioService::class.java).apply {
+                action = ACTION_STOP
+            }
+        }
+
+        fun createMuteIntent(context: Context): Intent {
+            return Intent(context, PrayerAudioService::class.java).apply {
+                action = ACTION_MUTE
+            }
+        }
+
         fun shouldSuppressLoudAdhanForCall(audioMode: Int): Boolean {
             return audioMode == AudioManager.MODE_IN_CALL ||
                 audioMode == AudioManager.MODE_IN_COMMUNICATION
+        }
+
+        fun resolveCallSuppressionTimeoutSeconds(timeoutSeconds: Int): Int {
+            return if (timeoutSeconds > 0) timeoutSeconds else DEFAULT_TIMEOUT_SECONDS
+        }
+
+        fun resolveEffectiveTimeoutSeconds(timeoutSeconds: Int): Int {
+            return if (timeoutSeconds > 0) timeoutSeconds else MAX_FULL_AUDIO_SECONDS
         }
     }
 }

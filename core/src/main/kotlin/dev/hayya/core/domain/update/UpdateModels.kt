@@ -8,13 +8,15 @@ data class AppVersion(
     val minor: Int,
     val patch: Int,
     val preRelease: String? = null,
-    val raw: String = "$major.$minor.$patch"
+    val raw: String = "$major.$minor.$patch",
+    val build: Int = 0
 ) : Comparable<AppVersion> {
 
     override fun compareTo(other: AppVersion): Int {
         if (major != other.major) return major.compareTo(other.major)
         if (minor != other.minor) return minor.compareTo(other.minor)
         if (patch != other.patch) return patch.compareTo(other.patch)
+        if (build != other.build) return build.compareTo(other.build)
 
         // Stable release (no pre-release) is newer than a pre-release with same major.minor.patch
         if (preRelease == null && other.preRelease == null) return 0
@@ -70,7 +72,8 @@ object UpdateVersionComparator {
             minor = nums.getOrElse(1) { 0 },
             patch = nums.getOrElse(2) { 0 },
             preRelease = preRelease,
-            raw = cleaned
+            raw = cleaned,
+            build = nums.getOrElse(3) { 0 }
         )
     }
 

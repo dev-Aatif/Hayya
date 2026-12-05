@@ -12,6 +12,7 @@ import dev.hayya.core.domain.hadith.HadithFeedFilter
 import dev.hayya.core.domain.hadith.HadithLanguage
 import dev.hayya.core.domain.hadith.HadithUserPreferences
 import dev.hayya.core.system.alarm.PrayerAlarmScheduler
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,6 +60,8 @@ class HadithViewModel(
 
     private val _uiState = MutableStateFlow(HadithUiState())
     val uiState: StateFlow<HadithUiState> = _uiState.asStateFlow()
+
+    private var feedRefreshJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -122,9 +125,7 @@ class HadithViewModel(
 
     fun setFilter(filter: HadithFeedFilter) {
         _uiState.update { it.copy(activeFilter = filter) }
-        viewModelScope.launch {
-            refreshFeed()
-        }
+        scheduleFeedRefresh()
     }
 
     fun selectBook(bookId: String?) {
@@ -134,14 +135,17 @@ class HadithViewModel(
                 activeFilter = if (bookId != null) HadithFeedFilter.ALL else it.activeFilter
             )
         }
-        viewModelScope.launch {
-            refreshFeed()
-        }
+        scheduleFeedRefresh()
     }
 
     fun setSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
-        viewModelScope.launch {
+        scheduleFeedRefresh()
+    }
+
+    private fun scheduleFeedRefresh() {
+        feedRefreshJob?.cancel()
+        feedRefreshJob = viewModelScope.launch {
             refreshFeed()
         }
     }

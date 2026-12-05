@@ -77,4 +77,11 @@ class UpdateModelsTest {
         assertThat(GitHubReleaseParser.parseSha256Hex("not-a-hash")).isNull()
         assertThat(GitHubReleaseParser.parseSha256Hex("")).isNull()
     }
+
+    @Test
+    fun versionComparator_comparesFourSegmentVersionsCorrectly() {
+        assertThat(UpdateVersionComparator.isNewerVersion("1.2.3.5", "1.2.3.4")).isTrue()
+        assertThat(UpdateVersionComparator.isNewerVersion("1.2.3.4", "1.2.3.5")).isFalse()
+        assertThat(UpdateVersionComparator.isNewerVersion("1.2.3.1", "1.2.3")).isTrue()
+    }
 }

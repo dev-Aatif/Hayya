@@ -200,4 +200,23 @@ class EdgeCasesTest {
             assertThat(alert.notificationId).isGreaterThan(0)
         }
     }
+
+    @Test
+    fun highLatitude_polarWinter_keepsAsrNotAfterMaghrib() {
+        // Tromso / high-Arctic latitude during polar night (|lat - dec| > 90°)
+        val arcticCoords = Coordinates(70.0, 19.0)
+        val winterSolstice = LocalDate(2026, 12, 21)
+
+        val times = engine.computeDailyTimes(
+            date = winterSolstice,
+            coordinates = arcticCoords,
+            method = CalculationMethod.MUSLIM_WORLD_LEAGUE,
+            highLatitudeRule = HighLatitudeRule.MIDDLE_OF_THE_NIGHT
+        )
+
+        assertThat(times.dhuhr).isAtMost(times.asr)
+        assertThat(times.asr).isAtMost(times.maghrib)
+        assertThat(times.fajr).isAtMost(times.sunrise)
+        assertThat(times.maghrib).isAtMost(times.isha)
+    }
 }

@@ -51,7 +51,7 @@ class SolarAstronomicalCalculator : AstronomicalCalculator {
         val shadowFactor = if (parameters.madhab == Madhab.HANAFI) 2.0 else 1.0
         val asrAltitude = computeAsrAltitude(lat, declinationDeg, shadowFactor)
         val asrHourAngle = computeHourAngle(lat, declinationDeg, asrAltitude)
-        val asrHoursUtc = noonHoursUtc + (asrHourAngle / 15.0)
+        val asrHoursUtc = (noonHoursUtc + (asrHourAngle / 15.0)).coerceIn(noonHoursUtc, sunsetHoursUtc)
 
         // Fajr & Isha raw hour angles
         val fajrAngle = -parameters.fajrAngle
@@ -187,6 +187,9 @@ class SolarAstronomicalCalculator : AstronomicalCalculator {
 
     private fun computeAsrAltitude(latitude: Double, declination: Double, shadowFactor: Double): Double {
         val diff = abs(latitude - declination)
+        if (diff >= 90.0) {
+            return 0.0
+        }
         val diffRad = Math.toRadians(diff)
         val tanDiff = tan(diffRad)
         val cotAngle = shadowFactor + tanDiff

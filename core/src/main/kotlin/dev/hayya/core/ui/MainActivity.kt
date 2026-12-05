@@ -27,10 +27,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,6 +62,7 @@ import androidx.lifecycle.lifecycleScope
 import dev.hayya.core.HayyaApplication
 import dev.hayya.core.domain.model.ThemeModeOption
 import dev.hayya.core.system.alarm.PrayerAlarmScheduler
+import dev.hayya.core.system.audio.PrayerAudioService
 import dev.hayya.core.system.notifications.PinnedPrayerStatusService
 import dev.hayya.core.system.oem.OemPowerManager
 import dev.hayya.core.system.update.AppUpdateEngine
@@ -175,6 +179,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.staticUiState.collectAsStateWithLifecycle()
             val hadithState by hadithViewModel.uiState.collectAsStateWithLifecycle()
+            val isAlarmPlaying by PrayerAudioService.isPlayingFlow.collectAsStateWithLifecycle()
+            val activeAlarmPrayer by PrayerAudioService.activePrayerNameFlow.collectAsStateWithLifecycle()
             val themeMode = state.userPreferences.themeMode
             val dynamicColor = state.userPreferences.dynamicColorEnabled
             val systemInDark = isSystemInDarkTheme()
@@ -514,6 +520,61 @@ class MainActivity : ComponentActivity() {
                                         onTabSelected = { viewModel.selectNavTab(it) },
                                         hasUpdateAvailable = state.updateState.availableRelease != null
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    // In-App Active Alarm Controls (Stop / Mute from anywhere in the app)
+                    if (isAlarmPlaying) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                shadowElevation = 8.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.NotificationsActive,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = "${activeAlarmPrayer ?: "Prayer"} Alarm Playing",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            runCatching { startService(PrayerAudioService.createMuteIntent(this@MainActivity)) }
+                                        }
+                                    ) {
+                                        Text("Mute")
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Button(
+                                        onClick = {
+                                            runCatching { startService(PrayerAudioService.createStopIntent(this@MainActivity)) }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.error,
+                                            contentColor = MaterialTheme.colorScheme.onError
+                                        )
+                                    ) {
+                                        Text("Stop")
+                                    }
                                 }
                             }
                         }
